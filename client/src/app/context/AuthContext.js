@@ -76,7 +76,7 @@ async function profileupdate(authData,body) {
             req.headers.authorization = `bearer ${authData.token}`
             return req
         })
-        const responce = await API.put(`${baseURL}/profile/updateprofile/${authData.userId}`,body)
+        const responce = await API.put(`/profile/updateprofile/${authData.userId}`,body)
         return responce?.status
     } catch (error) {
         console.log(error);
