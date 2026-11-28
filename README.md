@@ -95,6 +95,12 @@ docker push <your-dockerhub-user>/notes-client:<tag>
 docker push <your-dockerhub-user>/notes-server:<tag>
 ```
 
+CI does this automatically (`.github/workflows/docker-publish.yml`): every push to `main` that
+touches `client/` or `server/` builds the changed image(s) and pushes them tagged with the
+7-character commit SHA and `latest`; a `v1.2.3` git tag pushes `1.2.3` and `1.2`. Pull requests
+only build. It needs a repo variable `DOCKERHUB_USERNAME` and a secret `DOCKERHUB_TOKEN`
+(a Docker Hub access token with Read & Write).
+
 The chart currently points at `imbhaskar/notes-client` and `imbhaskar/notes-server`. Change `values.yaml` if you're pushing your own images.
 
 ## Deploying to Kubernetes

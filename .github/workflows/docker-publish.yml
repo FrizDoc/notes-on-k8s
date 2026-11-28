@@ -1,0 +1,127 @@
+name: Docker images
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+    paths:
+      - "client/**"
+      - "server/**"
+      - ".github/workflows/docker-publish.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "client/**"
+      - "server/**"
+      - ".github/workflows/docker-publish.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect changed images
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+      any: ${{ steps.pick.outputs.any }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - id: pick
+        name: Pick images to build
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          all='["client","server"]'
+          range=""
+          if [[ "$EVENT" == "pull_request" ]]; then
+            range="$BASE...$GITHUB_SHA"
+          elif [[ "$EVENT" == "push" && "$REF_TYPE" == "branch" && -n "$BEFORE" && "$BEFORE" != 0000000000000000000000000000000000000000 ]] \
+               && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$BEFORE..$GITHUB_SHA"
+          fi
+
+          if [[ -z "$range" ]]; then
+            matrix="$all"   # tags, manual runs, first push: build everything
+          else
+            changed=$(git diff --name-only "$range")
+            if grep -q '^\.github/workflows/docker-publish\.yml$' <<<"$changed"; then
+              matrix="$all"
+            else
+              picks=()
+              grep -q '^client/' <<<"$changed" && picks+=('"client"')
+              grep -q '^server/' <<<"$changed" && picks+=('"server"')
+              matrix="[$(IFS=,; echo "${picks[*]}")]"
+            fi
+          fi
+
+          echo "Images to build: $matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          [[ "$matrix" == "[]" ]] && echo "any=false" >> "$GITHUB_OUTPUT" || echo "any=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: notes-${{ matrix.app }}
+    needs: changes
+    if: needs.changes.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    env:
+      # Pushing needs credentials, which PRs (especially from forks) don't get.
+      PUSH: ${{ github.event_name != 'pull_request' }}
+      IMAGE: ${{ vars.DOCKERHUB_USERNAME || 'imbhaskar' }}/notes-${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to Docker Hub
+        if: env.PUSH == 'true'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Image tags and labels
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha,prefix=
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build${{ env.PUSH == 'true' && ' and push' || '' }}
+        uses: docker/build-push-action@v7
+        with:
+          context: ./${{ matrix.app }}
+          platforms: linux/amd64
+          push: ${{ env.PUSH == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+      - name: Summary
+        run: |
+          {
+            echo "### notes-${{ matrix.app }}"
+            echo "${{ env.PUSH == 'true' && 'Pushed' || 'Built (not pushed)' }}:"
+            echo '```'
+            echo "${{ steps.meta.outputs.tags }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
