@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: web-service
-  namespace: notes-app
+  namespace: notes
   labels:
     app: web-service
 spec:

@@ -11,7 +11,7 @@ spec:
     storage: 10Gi
   claimRef:
     name: notes-pvclaim
-    namespace: notes-app
+    namespace: notes
   hostPath:
     path: /mnt/data/notes
     type: DirectoryOrCreate

@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: mongo-express
-  namespace: notes-app
+  namespace: notes
 spec:
   replicas: 1
   selector:

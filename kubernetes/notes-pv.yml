@@ -16,4 +16,4 @@ spec:
     type: DirectoryOrCreate
   claimRef:
     name: notes-pvclaim
-    namespace: notes-app
+    namespace: notes
