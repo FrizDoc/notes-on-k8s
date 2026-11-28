@@ -9,6 +9,12 @@ apiSecrets:
   port: ""
   secret: ""
 apiService:
+  # Init container that holds API startup until MongoDB responds to a ping.
+  waitForMongo:
+    enabled: true
+    image:
+      repository: mongo
+      tag: "8"
   apiServer:
     image:
       repository: imbhaskar/notes-server

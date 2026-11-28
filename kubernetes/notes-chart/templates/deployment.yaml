@@ -17,6 +17,30 @@ spec:
         app: api-service
       {{- include "notes-chart.selectorLabels" . | nindent 8 }}
     spec:
+      {{- if .Values.apiService.waitForMongo.enabled }}
+      initContainers:
+      # Block API startup until MongoDB answers a ping through mongo-service.
+      # The Service only routes to Ready pods, so this also waits for Mongo's readiness probe.
+      - name: wait-for-mongo
+        image: {{ .Values.apiService.waitForMongo.image.repository }}:{{ .Values.apiService.waitForMongo.image.tag }}
+        command:
+        - /bin/sh
+        - -c
+        - |
+          until mongosh --quiet --host mongo-service --port 27017 \
+                --eval "quit(db.adminCommand({ ping: 1 }).ok ? 0 : 1)" >/dev/null 2>&1; do
+            echo "waiting for mongo-service:27017..."
+            sleep 2
+          done
+          echo "mongo is up"
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+      {{- end }}
       containers:
       - env:
         - name: KUBERNETES_CLUSTER_DOMAIN
