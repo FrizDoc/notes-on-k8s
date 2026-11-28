@@ -121,6 +121,36 @@ helm upgrade --install notes kubernetes/notes-chart -n notes \
 
 The comments at the top of `values.prod.yaml` list the keys each secret needs.
 
+### Secrets from Infisical (current setup)
+
+The secrets live in Infisical (EU cloud, project `k8s`, environment `dev`, folder `/`) and the
+[Infisical secrets operator](https://infisical.com/docs/integrations/platforms/kubernetes/overview)
+syncs them into `api-secrets`, `mongo-secrets` and `mongo-init-secrets` every 60s.
+It authenticates with a Universal Auth machine identity (Viewer on the project is enough).
+
+Store plain values in Infisical, not the base64 strings from a Kubernetes manifest.
+
+On kind, `scripts/rebuild.sh` does everything: cluster, ingress-nginx, the operator, the
+credentials Secret and the Helm release:
+
+```bash
+INFISICAL_CLIENT_ID=... INFISICAL_CLIENT_SECRET=... scripts/rebuild.sh --fresh   # new cluster
+scripts/rebuild.sh                                                               # re-apply
+```
+
+By hand, on any cluster with the operator installed:
+
+```bash
+kubectl create secret generic infisical-credentials -n notes \
+  --from-literal=clientId=... --from-literal=clientSecret=...
+helm upgrade --install notes-chart kubernetes/notes-chart -n notes \
+  -f kubernetes/notes-chart/values.prod.yaml \
+  -f kubernetes/notes-chart/values.infisical.yaml
+```
+
+Pods read secrets at startup, so after changing a value in Infisical restart them:
+`kubectl rollout restart -n notes deploy,statefulset`.
+
 ### Option 2: plain manifests
 
 ```bash

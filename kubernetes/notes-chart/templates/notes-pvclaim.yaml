@@ -11,4 +11,4 @@ spec:
     requests:
       storage: {{ .Values.pvc.notesPvclaim.storageRequest | quote }}
   storageClassName: {{ .Values.pvc.notesPvclaim.storageClass | quote }}
-  volumeName: notes-pv
+  volumeName: {{ include "notes-chart.fullname" . }}-notes-pv

@@ -8,10 +8,10 @@ spec:
   accessModes:
   - ReadWriteOnce
   capacity:
-    storage: 10Gi
+    storage: 2Gi
   claimRef:
-    name: notes-pvclaim
-    namespace: notes
+    name: {{ include "notes-chart.fullname" . }}-notes-pvclaim
+    namespace: {{ .Release.Namespace }}
   hostPath:
     path: /mnt/data/notes
     type: DirectoryOrCreate

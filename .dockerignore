@@ -1,0 +1,38 @@
+# Dependencies
+**/node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Build outputs & cache
+**/dist
+**/build
+**/.cache
+**/.turbo
+**/coverage
+**/.nyc_output
+
+# Environment & secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Version control & Docker files
+.git
+.gitignore
+*Dockerfile*
+*docker-compose*
+.dockerignore
+
+# IDE & OS files
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Documentation
+README.md
+LICENSE
+*.md

@@ -88,7 +88,7 @@ mongodb:
 pvc:
   notesPvclaim:
     storageClass: ""
-    storageRequest: 10Gi
+    storageRequest: 2Gi
 webConfig:
   hostname: 0.0.0.0
   port: "3000"
@@ -114,3 +114,36 @@ webService:
       requests:
         cpu: 250m
         memory: 265Mi
+ingress:
+  enabled: true
+  className: nginx
+  host: notes.local
+  annotations: {}
+# Sync app secrets from Infisical via the Infisical Kubernetes operator (Universal Auth).
+# When enabled, set apiSecrets/mongoSecrets/mongoInitSecrets.existingSecret to the
+# Secret names below (values.prod.yaml already does).
+infisical:
+  enabled: false
+  hostAPI: https://eu.infisical.com/api
+  # Use projectSlug (Project Settings -> slug) or projectId; projectId wins if both are set.
+  projectSlug: ""
+  projectId: ""
+  envSlug: ""
+  # Secret in the release namespace with keys clientId / clientSecret.
+  credentialsSecret: infisical-credentials
+  resyncInterval: 60s
+  instantUpdates: false
+  # Owner: Secret is deleted with the InfisicalSecret. Orphan: Secret is kept.
+  creationPolicy: Owner
+  # Kubernetes Secret name -> where its keys live in Infisical.
+  # path: folder in the environment; keys: which secrets to copy (omit to copy the whole folder).
+  secrets:
+    api-secrets:
+      path: /
+      keys: [SECRET, PORT, MONGODB_URI, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET]
+    mongo-secrets:
+      path: /
+      keys: [ME_CONFIG_MONGODB_ADMINUSERNAME, ME_CONFIG_MONGODB_ADMINPASSWORD, ME_CONFIG_MONGODB_URL, ME_CONFIG_BASICAUTH_USERNAME, ME_CONFIG_BASICAUTH_PASSWORD]
+    mongo-init-secrets:
+      path: /
+      keys: [ME_CONFIG_MONGODB_ADMINUSERNAME, ME_CONFIG_MONGODB_ADMINPASSWORD]

@@ -1,0 +1,56 @@
+# Dependencies (installed cleanly inside Docker)
+node_modules/
+.pnpm-store/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Next.js build outputs (regenerated during `next build`)
+.next/
+out/
+dist/
+build/
+.vercel/
+
+# Environment variables & secrets (pass via runtime flags or build args)
+.env
+.env*.local
+.env.development
+.env.test
+.env.production
+
+# Version control & CI/CD
+.git/
+.gitignore
+.gitattributes
+.github/
+
+# Docker files
+Dockerfile*
+docker-compose*
+.dockerignore
+
+# Testing & coverage
+coverage/
+.nyc_output/
+__tests__/
+__mocks__/
+cypress/
+playwright-report/
+test-results/
+*.test.*
+*.spec.*
+
+# Local development, IDEs & OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+*.log
+
+# Documentation
+README.md
+*.md
