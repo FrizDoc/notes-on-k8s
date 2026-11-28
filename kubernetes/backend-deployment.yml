@@ -31,15 +31,17 @@ spec:
           livenessProbe:
             httpGet:
               path: /healthz
-              port: 3000
+              port: 8086
+            initialDelaySeconds: 10
             periodSeconds: 10
             timeoutSeconds: 2
             failureThreshold: 3
 
           readinessProbe:
             httpGet:
-              path: /healthz
-              port: 3000
+              path: /readyz
+              port: 8086
+            initialDelaySeconds: 5
             periodSeconds: 5
             timeoutSeconds: 2
             failureThreshold: 3
@@ -47,7 +49,7 @@ spec:
           startupProbe:
             httpGet:
               path: /healthz
-              port: 3000
+              port: 8086
             periodSeconds: 5
             failureThreshold: 30
           ports:
