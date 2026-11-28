@@ -1,280 +1,169 @@
-# 📝 Notes App (Next.js + Node.js)
+# notes-on-k8s
 
-A full-stack **Notes Application** built with **Next.js (frontend)** and **Node.js (backend)** that allows users to create, manage, and organize notes efficiently.
+A three-tier notes app (Next.js, Express and MongoDB) that I'm using to learn how to run a real application on Kubernetes.
 
-This project is designed with a **clean full-stack architecture** and is **open for open-source contributions**, making it a great project for both beginners and experienced developers who want to contribute to a real-world application.
+The app is based on the open-source [Notes App](https://github.com/Aryan3522/Notes-App) by [@Aryan3522](https://github.com/Aryan3522) and [@ShivangiSingh730](https://github.com/ShivangiSingh730). I didn't write the frontend or the API from scratch. My work is mostly everything around them: Dockerfiles, Kubernetes manifests, a Helm chart, health checks, and the small code changes needed to make the app behave properly inside a cluster.
 
----
+## What the app does
 
-![Next.js](https://img.shields.io/badge/Next.js-15-black)
-![Node.js](https://img.shields.io/badge/Node.js-Express-green)
-![MongoDB](https://img.shields.io/badge/MongoDB-Database-brightgreen)
-![Open Source](https://img.shields.io/badge/Open%20Source-Welcome-orange)
-![PRs Welcome](https://img.shields.io/badge/PRs-Welcome-blue)
+- Sign up and sign in (JWT based)
+- Create, edit, delete and pin notes
+- Group notes into folders
+- Upload files to a folder (stored on Cloudinary, with metadata kept in MongoDB)
+- Edit or delete your profile
 
----
+## How it's put together
 
-# 🚀 Project Overview
-
-The Notes App allows users to:
-
-* Create notes
-* View saved notes
-* Update notes
-* Delete notes
-* Manage notes efficiently through a clean UI
-
-The repository is structured into **two main parts**:
-
-| Directory | Description                  |
-| --------- | ---------------------------- |
-| `client`  | Next.js frontend application |
-| `server`  | Node.js backend API          |
-
-This separation helps maintain a scalable **frontend-backend architecture** similar to production-grade applications.
-
----
-
-# 🧰 Tech Stack
-
-### Frontend
-
-* Next.js
-* React
-* CSS / Tailwind (if used)
-
-### Backend
-
-* Node.js
-* Express.js
-
-### Database
-
-* MongoDB (or whichever database you use)
-
-### Other Tools
-
-* REST API
-* JSON Web Tokens
-
----
-
-# 📂 Project Structure
-
-```id="m0y3kg"
-notes-app
-│
-├── client          # Next.js Frontend
-│   ├── components
-│   ├── pages / app
-│   ├── styles
-│   └── package.json
-│
-├── server          # Node.js Backend
-│   ├── controllers
-│   ├── routes
-│   ├── models
-│   ├── config
-│   └── server.js
-│
-├── README.md
+```
+ browser
+    │
+    ▼
+ web-service  (Next.js, :3000)       ── /api/* is proxied server-side ──┐
+                                                                        ▼
+                                                   api-service  (Express, :8086)
+                                                                        │
+                                                                        ▼
+                                                   mongo-service (MongoDB StatefulSet, :27017)
+                                                                        │
+                                                             PersistentVolume for data
 ```
 
-## .env Example
-```text
-MONGODB_URI=your_mongodb_connection_string_here
-PORT=8086
-SECRET=your_secret_key
+A few decisions worth explaining:
+
+- **The browser only talks to the frontend.** Next.js rewrites `/api/*` to the backend (`API_INTERNAL_URL`, default `http://api-service:8086`), so the API doesn't need to be exposed publicly and there's no CORS trouble.
+- **The API has proper health endpoints.** `/healthz` only checks that the process is alive. `/readyz` returns 503 until MongoDB is connected. That way Kubernetes won't send traffic to a pod that can't reach the database, but it also won't restart the pod just because Mongo is slow.
+- **The API waits for Mongo.** An init container pings MongoDB before the API starts, which removes the crash-loop you'd otherwise see on a fresh deploy.
+- **mongo-express** is included so I can poke at the data while learning. Don't expose it on anything public.
+
+## Repo layout
+
+```
+client/        Next.js frontend (+ Dockerfile)
+server/        Express API (+ Dockerfile)
+kubernetes/    Plain manifests: namespace, secrets, configmap, PV/PVC, StatefulSet, deployments, services
+kubernetes/notes-chart/   The same setup as a Helm chart
 ```
 
----
+The plain manifests and the Helm chart deploy the same thing. I wrote the manifests first to understand each piece, then turned them into a chart.
 
-# ⚙️ Running the Project Locally
+## Running it locally (no Kubernetes)
 
-Follow these steps to run the project on your local machine.
+You'll need Node.js and a MongoDB instance. A local Docker container works fine:
 
----
-
-# 1️⃣ Clone the Repository
-
-```bash id="ln1hgo"
-git clone https://github.com/Aryan3522/Notes-App.git
-cd Notes-App
+```bash
+docker run -d --name mongo -p 27017:27017 mongo:8
 ```
 
----
+**Backend:**
 
-# 2️⃣ Setup Backend
-
-Navigate to the server folder:
-
-```bash id="c6t4y0"
+```bash
 cd server
-```
-
-Install dependencies:
-
-```bash id="y8af22"
+cp Config/.env.example Config/config.env   # then fill it in
 npm install
+npm run server
 ```
 
-Run the backend server:
+`config.env` needs these values:
 
-```bash id="vyivcd"
-npm run dev
+```text
+MONGODB_URI=mongodb://localhost:27017/notes
+PORT=8086
+SECRET=any-long-random-string
+CLOUDINARY_CLOUD_NAME=...
+CLOUDINARY_API_KEY=...
+CLOUDINARY_API_SECRET=...
 ```
 
-or
+You only need the Cloudinary values if you want file uploads to work.
 
-```bash id="yngmnl"
-npm start
-```
+**Frontend:**
 
-Backend will run on:
-
-```
-http://localhost:5000
-```
-
----
-
-# 3️⃣ Setup Frontend
-
-Open a new terminal and navigate to the client folder:
-
-```bash id="pcsvmi"
+```bash
 cd client
-```
-
-Install dependencies:
-
-```bash id="5bo4v5"
 npm install
+API_INTERNAL_URL=http://localhost:8086 npm run dev
 ```
 
-Start the Next.js development server:
+Then open http://localhost:3000.
 
-```bash id="vlj4ja"
-npm run dev
+## Building the images
+
+```bash
+docker build -t <your-dockerhub-user>/notes-client:<tag> ./client
+docker build -t <your-dockerhub-user>/notes-server:<tag> ./server
+docker push <your-dockerhub-user>/notes-client:<tag>
+docker push <your-dockerhub-user>/notes-server:<tag>
 ```
 
-Frontend will run on:
+The chart currently points at `imbhaskar/notes-client` and `imbhaskar/notes-server`. Change `values.yaml` if you're pushing your own images.
 
-```
-http://localhost:3000
-```
+## Deploying to Kubernetes
 
----
+I've been testing this on a local cluster (minikube or kind), but it should work on any cluster that has a default StorageClass.
 
-# ✨ Features
+### Option 1: Helm (recommended)
 
-Current functionality includes:
+Copy the example values and fill in real secrets. `values.secret.yaml` is gitignored.
 
-* Create notes
-* Display all notes
-* Update existing notes
-* Delete notes
-* Clean user interface
-* Full-stack architecture
+```bash
+cp kubernetes/notes-chart/values.secret.example.yaml kubernetes/notes-chart/values.secret.yaml
 
----
-
-# 📌 Future Improvements
-
-Some improvements contributors can work on:
-
-* Authentication system
-* Search notes
-* Note categories or tags
-* Rich text editor
-* Markdown support
-* Pin important notes
-* Dark mode
-* Note sharing
-* Performance improvements
-
-Issues related to these improvements will be labeled **`good first issue`** for new contributors.
-
----
-
-# 🤝 Contributing
-
-We welcome **open-source contributions** from developers of all levels.
-
-Whether you are fixing a bug, improving the UI, or adding a new feature — your contributions are appreciated.
-
----
-
-## Contribution Workflow
-
-1. Fork this repository
-
-2. Clone your fork
-
-```bash id="pc82rc"
-git clone https://github.com/<your-username>/<repository-name>.git
+helm install notes kubernetes/notes-chart -n notes --create-namespace \
+  -f kubernetes/notes-chart/values.secret.yaml
 ```
 
-3. Create a new branch
+If you'd rather manage secrets yourself (kubectl, Sealed Secrets, External Secrets, etc.), create them in the namespace first and use `values.prod.yaml`, which just references them by name:
 
-```bash id="jv6a8h"
-git checkout -b feature/your-feature-name
+```bash
+helm upgrade --install notes kubernetes/notes-chart -n notes \
+  -f kubernetes/notes-chart/values.prod.yaml
 ```
 
-4. Make your changes
+The comments at the top of `values.prod.yaml` list the keys each secret needs.
 
-5. Commit your changes
+### Option 2: plain manifests
 
-```bash id="xib95a"
-git commit -m "Add: description of changes"
+```bash
+kubectl apply -f kubernetes/namespace.yml
+kubectl apply -f kubernetes/
 ```
 
-6. Push your branch
+Edit `kubernetes/secrets.yml` with your own values before doing this.
 
-```bash id="zdzzg1"
-git push origin feature/your-feature-name
+### Reaching the app
+
+Both the frontend and the API are exposed as NodePorts:
+
+| Service | Port   |
+| ------- | ------ |
+| Web     | 30080  |
+| API     | 30086  |
+
+On minikube the easiest way in is:
+
+```bash
+minikube service web-service -n notes
 ```
 
-7. Open a **Pull Request**
+To check that everything came up:
 
----
+```bash
+kubectl get pods,svc,pvc -n notes
+```
 
-# 📜 Contribution Guidelines
+## Things I still want to do
 
-To maintain code quality, please follow these guidelines:
+- Put an Ingress in front instead of NodePorts
+- Add a CI pipeline that builds, tags and pushes images on every commit
+- Move secrets to Sealed Secrets or External Secrets
+- Run MongoDB as a proper replica set
+- Add HPA for the API and web deployments
+- Set up some basic monitoring (Prometheus + Grafana)
 
-* Write clean and readable code
-* Use meaningful commit messages
-* Test your changes before submitting
-* Follow the existing project structure
-* Avoid breaking existing functionality
+## Credits
 
----
+The original Notes App was built by [@Aryan3522](https://github.com/Aryan3522), with contributions from [@ShivangiSingh730](https://github.com/ShivangiSingh730). If you like the app itself, go give their repo a star.
 
-# 🐛 Reporting Issues
+## License
 
-If you find a bug or want to request a feature:
-
-1. Open an **Issue**
-2. Provide a clear description
-3. Include steps to reproduce (if applicable)
-
----
-
-# ⭐ Support the Project
-
-If you find this project helpful, please consider **starring the repository**.
-
-It helps the project gain visibility and encourages further development.
-
----
-## 👥 Contributors
-
-Thanks to everyone who has contributed to this project:
-
-- [@Aryan3522](https://github.com/Aryan3522) – creator and maintainer
-- [@ShivangiSingh730](https://github.com/ShivangiSingh730) – Fullstack contributor
-
-# 📜 License
-
-This project is licensed under the **MIT License**.
+MIT. See [LICENSE](LICENSE).
