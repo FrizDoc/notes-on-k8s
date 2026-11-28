@@ -16,6 +16,28 @@ spec:
       labels:
         app: api-service
     spec:
+      initContainers:
+        # Block API startup until MongoDB answers a ping through mongo-service.
+        # The Service only routes to Ready pods, so this also waits for Mongo's readiness probe.
+        - name: wait-for-mongo
+          image: mongo:8
+          command:
+            - /bin/sh
+            - -c
+            - |
+              until mongosh --quiet --host mongo-service --port 27017 \
+                    --eval "quit(db.adminCommand({ ping: 1 }).ok ? 0 : 1)" >/dev/null 2>&1; do
+                echo "waiting for mongo-service:27017..."
+                sleep 2
+              done
+              echo "mongo is up"
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
       containers:
         - name: api-server
           image: imbhaskar/notes-server:7609a34

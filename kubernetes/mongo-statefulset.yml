@@ -8,7 +8,7 @@ spec:
   selector:
     matchLabels:
       app: mongodb
-  serviceName: "mongodb"
+  serviceName: "mongo-service"
   replicas: 1
   minReadySeconds: 10
   template:
@@ -47,7 +47,7 @@ spec:
                     --username "$MONGO_INITDB_ROOT_USERNAME" \
                     --password "$MONGO_INITDB_ROOT_PASSWORD" \
                     --authenticationDatabase admin \
-                    --eval "quit(db.adminCommand('ping').ok ? 0 : 1)"
+                    --eval "quit(db.adminCommand({ ping: 1 }).ok ? 0 : 1)"
             initialDelaySeconds: 30
             periodSeconds: 10
             timeoutSeconds: 5
@@ -63,7 +63,7 @@ spec:
                     --username "$MONGO_INITDB_ROOT_USERNAME" \
                     --password "$MONGO_INITDB_ROOT_PASSWORD" \
                     --authenticationDatabase admin \
-                    --eval "quit(db.adminCommand('ping').ok ? 0 : 1)"
+                    --eval "quit(db.adminCommand({ ping: 1 }).ok ? 0 : 1)"
             initialDelaySeconds: 10
             periodSeconds: 5
             timeoutSeconds: 5
