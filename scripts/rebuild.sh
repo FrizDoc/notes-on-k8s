@@ -75,7 +75,6 @@ fi
 
 step "Helm release '$RELEASE' (secrets from Infisical)"
 helm upgrade --install "$RELEASE" "$K8S/notes-chart" -n "$NAMESPACE" \
-  -f "$K8S/notes-chart/values.prod.yaml" -f "$K8S/notes-chart/values.infisical.yaml" \
   --wait --timeout 5m
 kubectl get infisicalsecret -n "$NAMESPACE" \
   -o custom-columns='NAME:.metadata.name,SYNCED:.status.conditions[?(@.type=="secrets.infisical.com/ReadyToSyncSecrets")].status'

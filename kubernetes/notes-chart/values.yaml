@@ -1,13 +1,3 @@
-apiSecrets:
-  # Name of an externally managed Secret with the same keys. When set, the chart
-  # does not create this Secret and the fields below are ignored.
-  existingSecret: ""
-  cloudinaryApiKey: ""
-  cloudinaryApiSecret: ""
-  cloudinaryCloudName: ""
-  mongodbUri: ""
-  port: ""
-  secret: ""
 apiService:
   # Init container that holds API startup until MongoDB responds to a ping.
   waitForMongo:
@@ -28,10 +18,10 @@ apiService:
         memory: 265Mi
   nodeSelector: {}
   ports:
-  - nodePort: 30086
-    port: 8086
-    protocol: TCP
-    targetPort: 8086
+    - nodePort: 30086
+      port: 8086
+      protocol: TCP
+      targetPort: 8086
   replicas: 1
   tolerations: []
   topologySpreadConstraints: []
@@ -48,33 +38,15 @@ mongoExpress:
   topologySpreadConstraints: []
 mongoExpressService:
   ports:
-  - port: 8081
-    protocol: TCP
-    targetPort: 8081
+    - port: 8081
+      protocol: TCP
+      targetPort: 8081
   type: ClusterIP
-mongoInitSecrets:
-  # Name of an externally managed Secret with the same keys. When set, the chart
-  # does not create this Secret and the fields below are ignored.
-  existingSecret: ""
-  meConfigBasicauthPassword: ""
-  meConfigBasicauthUsername: ""
-  meConfigMongodbAdminpassword: ""
-  meConfigMongodbAdminusername: ""
-  meConfigMongodbUrl: ""
-mongoSecrets:
-  # Name of an externally managed Secret with the same keys. When set, the chart
-  # does not create this Secret and the fields below are ignored.
-  existingSecret: ""
-  meConfigBasicauthPassword: ""
-  meConfigBasicauthUsername: ""
-  meConfigMongodbAdminpassword: ""
-  meConfigMongodbAdminusername: ""
-  meConfigMongodbUrl: ""
 mongoService:
   ports:
-  - port: 27017
-    protocol: TCP
-    targetPort: 27017
+    - port: 27017
+      protocol: TCP
+      targetPort: 27017
   type: ClusterIP
 mongodb:
   mongodb:
@@ -85,20 +57,21 @@ mongodb:
   replicas: 1
   tolerations: []
   topologySpreadConstraints: []
-pvc:
-  notesPvclaim:
-    storageClass: ""
-    storageRequest: 2Gi
+  # volumeClaimTemplates: one PVC per pod (notes-storage-<release>-mongodb-N)
+  persistence:
+    storageClass: nfs-csi # see kubernetes/storage/storage-class.yml
+    accessMode: ReadWriteOnce
+    size: 5Gi
 webConfig:
   hostname: 0.0.0.0
   port: "3000"
 webService:
   nodeSelector: {}
   ports:
-  - nodePort: 30080
-    port: 3000
-    protocol: TCP
-    targetPort: 3000
+    - nodePort: 30080
+      port: 3000
+      protocol: TCP
+      targetPort: 3000
   replicas: 1
   tolerations: []
   topologySpreadConstraints: []
@@ -119,31 +92,41 @@ ingress:
   className: nginx
   host: notes.local
   annotations: {}
-# Sync app secrets from Infisical via the Infisical Kubernetes operator (Universal Auth).
-# When enabled, set apiSecrets/mongoSecrets/mongoInitSecrets.existingSecret to the
-# Secret names below (values.prod.yaml already does).
+# All app secrets come from Infisical (project k8s, env dev) via the Infisical operator;
+# the chart creates no Secrets itself. Each key under `secrets` becomes a Kubernetes
+# Secret of that name. Prereq: Secret "infisical-credentials" (clientId / clientSecret)
+# in the release namespace.
 infisical:
-  enabled: false
   hostAPI: https://eu.infisical.com/api
-  # Use projectSlug (Project Settings -> slug) or projectId; projectId wins if both are set.
-  projectSlug: ""
+  projectSlug: k8s
   projectId: ""
-  envSlug: ""
-  # Secret in the release namespace with keys clientId / clientSecret.
+  envSlug: dev
   credentialsSecret: infisical-credentials
   resyncInterval: 60s
   instantUpdates: false
-  # Owner: Secret is deleted with the InfisicalSecret. Orphan: Secret is kept.
   creationPolicy: Owner
-  # Kubernetes Secret name -> where its keys live in Infisical.
-  # path: folder in the environment; keys: which secrets to copy (omit to copy the whole folder).
   secrets:
     api-secrets:
       path: /
-      keys: [SECRET, PORT, MONGODB_URI, CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET]
+      keys:
+        [
+          SECRET,
+          PORT,
+          MONGODB_URI,
+          CLOUDINARY_CLOUD_NAME,
+          CLOUDINARY_API_KEY,
+          CLOUDINARY_API_SECRET,
+        ]
     mongo-secrets:
       path: /
-      keys: [ME_CONFIG_MONGODB_ADMINUSERNAME, ME_CONFIG_MONGODB_ADMINPASSWORD, ME_CONFIG_MONGODB_URL, ME_CONFIG_BASICAUTH_USERNAME, ME_CONFIG_BASICAUTH_PASSWORD]
+      keys:
+        [
+          ME_CONFIG_MONGODB_ADMINUSERNAME,
+          ME_CONFIG_MONGODB_ADMINPASSWORD,
+          ME_CONFIG_MONGODB_URL,
+          ME_CONFIG_BASICAUTH_USERNAME,
+          ME_CONFIG_BASICAUTH_PASSWORD,
+        ]
     mongo-init-secrets:
       path: /
       keys: [ME_CONFIG_MONGODB_ADMINUSERNAME, ME_CONFIG_MONGODB_ADMINPASSWORD]

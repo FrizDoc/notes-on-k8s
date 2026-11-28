@@ -40,11 +40,9 @@ A few decisions worth explaining:
 ```
 client/        Next.js frontend (+ Dockerfile)
 server/        Express API (+ Dockerfile)
-kubernetes/    Plain manifests: namespace, secrets, configmap, PV/PVC, StatefulSet, deployments, services
-kubernetes/notes-chart/   The same setup as a Helm chart
+kubernetes/    Namespace, kind config, StorageClass
+kubernetes/notes-chart/   Helm chart for the whole app
 ```
-
-The plain manifests and the Helm chart deploy the same thing. I wrote the manifests first to understand each piece, then turned them into a chart.
 
 ## Running it locally (no Kubernetes)
 
@@ -107,27 +105,15 @@ The chart currently points at `imbhaskar/notes-client` and `imbhaskar/notes-serv
 
 I've been testing this on a local cluster (minikube or kind), but it should work on any cluster that has a default StorageClass.
 
-### Option 1: Helm (recommended)
+### Helm + Infisical
 
-Copy the example values and fill in real secrets. `values.secret.yaml` is gitignored.
+The chart creates no Secrets of its own. All app secrets come from Infisical, and the chart
+references the synced Secrets (`api-secrets`, `mongo-secrets`, `mongo-init-secrets`) by name.
 
-```bash
-cp kubernetes/notes-chart/values.secret.example.yaml kubernetes/notes-chart/values.secret.yaml
+MongoDB storage comes from the StatefulSet's `volumeClaimTemplates` (`mongodb.persistence` in
+`values.yaml`, default StorageClass `nfs-csi` from `kubernetes/storage/storage-class.yml`).
 
-helm install notes kubernetes/notes-chart -n notes --create-namespace \
-  -f kubernetes/notes-chart/values.secret.yaml
-```
-
-If you'd rather manage secrets yourself (kubectl, Sealed Secrets, External Secrets, etc.), create them in the namespace first and use `values.prod.yaml`, which just references them by name:
-
-```bash
-helm upgrade --install notes kubernetes/notes-chart -n notes \
-  -f kubernetes/notes-chart/values.prod.yaml
-```
-
-The comments at the top of `values.prod.yaml` list the keys each secret needs.
-
-### Secrets from Infisical (current setup)
+### Secrets from Infisical
 
 The secrets live in Infisical (EU cloud, project `k8s`, environment `dev`, folder `/`) and the
 [Infisical secrets operator](https://infisical.com/docs/integrations/platforms/kubernetes/overview)
@@ -149,22 +135,11 @@ By hand, on any cluster with the operator installed:
 ```bash
 kubectl create secret generic infisical-credentials -n notes \
   --from-literal=clientId=... --from-literal=clientSecret=...
-helm upgrade --install notes-chart kubernetes/notes-chart -n notes \
-  -f kubernetes/notes-chart/values.prod.yaml \
-  -f kubernetes/notes-chart/values.infisical.yaml
+helm upgrade --install notes-chart kubernetes/notes-chart -n notes
 ```
 
 Pods read secrets at startup, so after changing a value in Infisical restart them:
 `kubectl rollout restart -n notes deploy,statefulset`.
-
-### Option 2: plain manifests
-
-```bash
-kubectl apply -f kubernetes/namespace.yml
-kubectl apply -f kubernetes/
-```
-
-Edit `kubernetes/secrets.yml` with your own values before doing this.
 
 ### Reaching the app
 
@@ -191,7 +166,6 @@ kubectl get pods,svc,pvc -n notes
 
 - Put an Ingress in front instead of NodePorts
 - Add a CI pipeline that builds, tags and pushes images on every commit
-- Move secrets to Sealed Secrets or External Secrets
 - Run MongoDB as a proper replica set
 - Add HPA for the API and web deployments
 - Set up some basic monitoring (Prometheus + Grafana)

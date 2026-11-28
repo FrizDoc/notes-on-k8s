@@ -64,23 +64,3 @@ Create the name of the service account to use
 {{- end }}
 {{- end }}
 
-{{/*
-In-cluster MongoDB URI built from admin credentials and the mongo-service Service.
-Usage: include "notes-chart.mongoUri" (dict "root" $ "auth" .Values.mongoSecrets)
-*/}}
-{{- define "notes-chart.mongoUri" -}}
-{{- $svc := "mongo-service" -}}
-{{- printf "mongodb://%s:%s@%s:27017/?authSource=admin" (.auth.meConfigMongodbAdminusername | urlquery) (.auth.meConfigMongodbAdminpassword | urlquery) $svc -}}
-{{- end }}
-
-{{/*
-Name of a Secret: the externally managed one if existingSecret is set, else the chart-created one.
-Usage: include "notes-chart.secretName" (dict "root" $ "values" .Values.apiSecrets "suffix" "api-secrets")
-*/}}
-{{- define "notes-chart.secretName" -}}
-{{- if .values.existingSecret -}}
-{{- .values.existingSecret -}}
-{{- else -}}
-{{- printf "%s-%s" (include "notes-chart.fullname" .root) .suffix -}}
-{{- end -}}
-{{- end }}

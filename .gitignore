@@ -9,5 +9,3 @@
 /server/node_modules
 /server/Config/config.env
 
-# Helm secret values
-values.secret.yaml

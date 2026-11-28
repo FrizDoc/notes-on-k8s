@@ -47,7 +47,7 @@ spec:
           value: {{ quote .Values.kubernetesClusterDomain }}
         envFrom:
         - secretRef:
-            name: {{ include "notes-chart.secretName" (dict "root" $ "values" .Values.apiSecrets "suffix" "api-secrets") }}
+            name: api-secrets
         image: {{ .Values.apiService.apiServer.image.repository }}:{{ .Values.apiService.apiServer.image.tag
           | default .Chart.AppVersion }}
         livenessProbe:
@@ -164,7 +164,7 @@ spec:
           value: {{ quote .Values.kubernetesClusterDomain }}
         envFrom:
         - secretRef:
-            name: {{ include "notes-chart.secretName" (dict "root" $ "values" .Values.mongoSecrets "suffix" "mongo-secrets") }}
+            name: mongo-secrets
         image: {{ .Values.mongoExpress.mongoExpress.image.repository }}:{{ .Values.mongoExpress.mongoExpress.image.tag
           | default .Chart.AppVersion }}
         name: mongo-express
