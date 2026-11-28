@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: web-server
-          image: imbhaskar/notes-client:v2
+          image: imbhaskar/notes-client:7609a34
           resources:
             requests:
               memory: "265Mi"

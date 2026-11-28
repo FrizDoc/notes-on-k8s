@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: api-server
-          image: imbhaskar/notes-server:v1
+          image: imbhaskar/notes-server:7609a34
           envFrom:
             - secretRef:
                 name: api-secrets
