@@ -18,14 +18,6 @@ spec:
           image: mongo-express:1.0
           ports:
             - containerPort: 8081
-          env:
-            - name: ME_CONFIG_MONGODB_ADMINUSERNAME
-              value: "root"
-            - name: ME_CONFIG_MONGODB_ADMINPASSWORD
-              value: "secret"
-            - name: ME_CONFIG_MONGODB_URL
-              value: "mongodb://root:secret@mongo-service:27017/?authSource=admin"
-            - name: ME_CONFIG_BASICAUTH_USERNAME
-              value: "admin"
-            - name: ME_CONFIG_BASICAUTH_PASSWORD
-              value: "pass"
+          envFrom:
+            - secretRef:
+                name: mongo-secrets

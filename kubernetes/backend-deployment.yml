@@ -18,18 +18,8 @@ spec:
       containers:
         - name: api-server
           image: imbhaskar/notes-server:v1
-          env:
-            - name: MONGODB_URI
-              value: "mongodb://root:secret@mongo-service:27017/?authSource=admin"
-            - name: PORT
-              value: "8086"
-            - name: SECRET
-              value: "IPhKPVtImbiNN7YO"
-            - name: CLOUDINARY_CLOUD_NAME
-              value: "ofd0v6ol"
-            - name: CLOUDINARY_API_KEY
-              value: "648816646998333"
-            - name: CLOUDINARY_API_SECRET
-              value: "I8I04aMxTM8e4IN4cgHSGaWtShE"
+          envFrom:
+            - secretRef:
+                name: api-secrets
           ports:
             - containerPort: 8086

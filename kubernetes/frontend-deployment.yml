@@ -18,10 +18,8 @@ spec:
       containers:
         - name: web-server
           image: imbhaskar/notes-client:v2
-          env:
-            - name: HOSTNAME
-              value: "0.0.0.0"
-            - name: PORT
-              value: "3000"
+          envFrom:
+            - configMapRef:
+                name: web-config
           ports:
             - containerPort: 3000

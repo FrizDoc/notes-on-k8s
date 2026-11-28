@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-config
+  namespace: notes-app
+
+data:
+  HOSTNAME: "0.0.0.0"
+  PORT: "3000"
