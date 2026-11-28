@@ -18,6 +18,13 @@ spec:
       containers:
         - name: web-server
           image: imbhaskar/notes-client:v2
+          resources:
+            requests:
+              memory: "265Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
           envFrom:
             - configMapRef:
                 name: web-config
