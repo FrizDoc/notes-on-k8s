@@ -10,3 +10,6 @@
 /server/node_modules
 /server/Config/config.env
 /server/package-lock.json
+
+# Helm secret values
+values.secret.yaml

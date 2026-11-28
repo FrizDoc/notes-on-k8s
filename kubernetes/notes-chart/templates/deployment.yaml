@@ -1,0 +1,154 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "notes-chart.fullname" . }}-api-service
+  labels:
+    app: api-service
+  {{- include "notes-chart.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.apiService.replicas }}
+  selector:
+    matchLabels:
+      app: api-service
+    {{- include "notes-chart.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        app: api-service
+      {{- include "notes-chart.selectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+      - env:
+        - name: KUBERNETES_CLUSTER_DOMAIN
+          value: {{ quote .Values.kubernetesClusterDomain }}
+        envFrom:
+        - secretRef:
+            name: {{ include "notes-chart.secretName" (dict "root" $ "values" .Values.apiSecrets "suffix" "api-secrets") }}
+        image: {{ .Values.apiService.apiServer.image.repository }}:{{ .Values.apiService.apiServer.image.tag
+          | default .Chart.AppVersion }}
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /healthz
+            port: 8086
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 2
+        name: api-server
+        ports:
+        - containerPort: 8086
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /readyz
+            port: 8086
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 2
+        resources: {{- toYaml .Values.apiService.apiServer.resources | nindent 10 }}
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /healthz
+            port: 8086
+          periodSeconds: 5
+      nodeSelector: {{- toYaml .Values.apiService.nodeSelector | nindent 8 }}
+      serviceAccountName: {{ include "notes-chart.serviceAccountName" . }}
+      tolerations: {{- toYaml .Values.apiService.tolerations | nindent 8 }}
+      topologySpreadConstraints: {{- toYaml .Values.apiService.topologySpreadConstraints
+        | nindent 8 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "notes-chart.fullname" . }}-web-service
+  labels:
+    app: web-service
+  {{- include "notes-chart.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.webService.replicas }}
+  selector:
+    matchLabels:
+      app: web-service
+    {{- include "notes-chart.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        app: web-service
+      {{- include "notes-chart.selectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+      - env:
+        - name: KUBERNETES_CLUSTER_DOMAIN
+          value: {{ quote .Values.kubernetesClusterDomain }}
+        envFrom:
+        - configMapRef:
+            name: {{ include "notes-chart.fullname" . }}-web-config
+        image: {{ .Values.webService.webServer.image.repository }}:{{ .Values.webService.webServer.image.tag
+          | default .Chart.AppVersion }}
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /healthz
+            port: 3000
+          periodSeconds: 10
+          timeoutSeconds: 2
+        name: web-server
+        ports:
+        - containerPort: 3000
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /healthz
+            port: 3000
+          periodSeconds: 5
+          timeoutSeconds: 2
+        resources: {{- toYaml .Values.webService.webServer.resources | nindent 10 }}
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /healthz
+            port: 3000
+          periodSeconds: 5
+      nodeSelector: {{- toYaml .Values.webService.nodeSelector | nindent 8 }}
+      serviceAccountName: {{ include "notes-chart.serviceAccountName" . }}
+      tolerations: {{- toYaml .Values.webService.tolerations | nindent 8 }}
+      topologySpreadConstraints: {{- toYaml .Values.webService.topologySpreadConstraints
+        | nindent 8 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "notes-chart.fullname" . }}-mongo-express
+  labels:
+  {{- include "notes-chart.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.mongoExpress.replicas }}
+  selector:
+    matchLabels:
+      app: mongo-express
+    {{- include "notes-chart.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        app: mongo-express
+      {{- include "notes-chart.selectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+      - env:
+        - name: KUBERNETES_CLUSTER_DOMAIN
+          value: {{ quote .Values.kubernetesClusterDomain }}
+        envFrom:
+        - secretRef:
+            name: {{ include "notes-chart.secretName" (dict "root" $ "values" .Values.mongoSecrets "suffix" "mongo-secrets") }}
+        image: {{ .Values.mongoExpress.mongoExpress.image.repository }}:{{ .Values.mongoExpress.mongoExpress.image.tag
+          | default .Chart.AppVersion }}
+        name: mongo-express
+        ports:
+        - containerPort: 8081
+        resources: {}
+      nodeSelector: {{- toYaml .Values.mongoExpress.nodeSelector | nindent 8 }}
+      serviceAccountName: {{ include "notes-chart.serviceAccountName" . }}
+      tolerations: {{- toYaml .Values.mongoExpress.tolerations | nindent 8 }}
+      topologySpreadConstraints: {{- toYaml .Values.mongoExpress.topologySpreadConstraints
+        | nindent 8 }}

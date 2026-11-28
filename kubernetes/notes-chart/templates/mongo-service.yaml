@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo-service
+  labels:
+  {{- include "notes-chart.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.mongoService.type }}
+  selector:
+    app: mongodb
+    {{- include "notes-chart.selectorLabels" . | nindent 4 }}
+  ports:
+  {{- .Values.mongoService.ports | toYaml | nindent 2 }}

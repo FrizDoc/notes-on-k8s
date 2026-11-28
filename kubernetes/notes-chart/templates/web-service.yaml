@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-service
+  labels:
+  {{- include "notes-chart.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.webService.type }}
+  selector:
+    app: web-service
+    {{- include "notes-chart.selectorLabels" . | nindent 4 }}
+  ports:
+  {{- .Values.webService.ports | toYaml | nindent 2 }}

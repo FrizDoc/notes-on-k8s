@@ -1,0 +1,9 @@
+{
+  // Helm chart templates are Go templates, not plain YAML: keep the YAML
+  // language server from reporting {{ ... }} as syntax errors.
+  "files.associations": {
+    "**/templates/**/*.yaml": "helm",
+    "**/templates/**/*.yml": "helm",
+    "**/templates/**/*.tpl": "helm"
+  }
+}

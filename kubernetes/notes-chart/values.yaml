@@ -1,0 +1,110 @@
+apiSecrets:
+  # Name of an externally managed Secret with the same keys. When set, the chart
+  # does not create this Secret and the fields below are ignored.
+  existingSecret: ""
+  cloudinaryApiKey: ""
+  cloudinaryApiSecret: ""
+  cloudinaryCloudName: ""
+  mongodbUri: ""
+  port: ""
+  secret: ""
+apiService:
+  apiServer:
+    image:
+      repository: imbhaskar/notes-server
+      tag: 7609a34
+    resources:
+      limits:
+        cpu: 500m
+        memory: 512Mi
+      requests:
+        cpu: 250m
+        memory: 265Mi
+  nodeSelector: {}
+  ports:
+  - nodePort: 30086
+    port: 8086
+    protocol: TCP
+    targetPort: 8086
+  replicas: 1
+  tolerations: []
+  topologySpreadConstraints: []
+  type: NodePort
+kubernetesClusterDomain: cluster.local
+mongoExpress:
+  mongoExpress:
+    image:
+      repository: mongo-express
+      tag: "1.0"
+  nodeSelector: {}
+  replicas: 1
+  tolerations: []
+  topologySpreadConstraints: []
+mongoExpressService:
+  ports:
+  - port: 8081
+    protocol: TCP
+    targetPort: 8081
+  type: ClusterIP
+mongoInitSecrets:
+  # Name of an externally managed Secret with the same keys. When set, the chart
+  # does not create this Secret and the fields below are ignored.
+  existingSecret: ""
+  meConfigBasicauthPassword: ""
+  meConfigBasicauthUsername: ""
+  meConfigMongodbAdminpassword: ""
+  meConfigMongodbAdminusername: ""
+  meConfigMongodbUrl: ""
+mongoSecrets:
+  # Name of an externally managed Secret with the same keys. When set, the chart
+  # does not create this Secret and the fields below are ignored.
+  existingSecret: ""
+  meConfigBasicauthPassword: ""
+  meConfigBasicauthUsername: ""
+  meConfigMongodbAdminpassword: ""
+  meConfigMongodbAdminusername: ""
+  meConfigMongodbUrl: ""
+mongoService:
+  ports:
+  - port: 27017
+    protocol: TCP
+    targetPort: 27017
+  type: ClusterIP
+mongodb:
+  mongodb:
+    image:
+      repository: mongo
+      tag: "8"
+  nodeSelector: {}
+  replicas: 1
+  tolerations: []
+  topologySpreadConstraints: []
+pvc:
+  notesPvclaim:
+    storageClass: ""
+    storageRequest: 10Gi
+webConfig:
+  hostname: 0.0.0.0
+  port: "3000"
+webService:
+  nodeSelector: {}
+  ports:
+  - nodePort: 30080
+    port: 3000
+    protocol: TCP
+    targetPort: 3000
+  replicas: 1
+  tolerations: []
+  topologySpreadConstraints: []
+  type: NodePort
+  webServer:
+    image:
+      repository: imbhaskar/notes-client
+      tag: 7609a34
+    resources:
+      limits:
+        cpu: 500m
+        memory: 512Mi
+      requests:
+        cpu: 250m
+        memory: 265Mi

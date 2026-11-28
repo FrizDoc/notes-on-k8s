@@ -1,6 +1,7 @@
+---
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: notes-app
+  name: notes
   labels:
     environment: development

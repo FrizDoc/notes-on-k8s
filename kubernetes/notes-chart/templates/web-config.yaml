@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "notes-chart.fullname" . }}-web-config
+  labels:
+  {{- include "notes-chart.labels" . | nindent 4 }}
+data:
+  HOSTNAME: {{ .Values.webConfig.hostname | quote }}
+  PORT: {{ .Values.webConfig.port | quote }}
