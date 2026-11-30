@@ -16,6 +16,9 @@ The app is based on the open-source [Notes App](https://github.com/Aryan3522/Not
 
 ```
  browser
+    │  http://notes.local
+    ▼
+ ingress-nginx
     │
     ▼
  web-service  (Next.js, :3000)       ── /api/* is proxied server-side ──┐
@@ -23,9 +26,14 @@ The app is based on the open-source [Notes App](https://github.com/Aryan3522/Not
                                                    api-service  (Express, :8086)
                                                                         │
                                                                         ▼
-                                                   mongo-service (MongoDB StatefulSet, :27017)
+                                  MongoDB replica set "rs0" (StatefulSet, :27017)
+                                  ┌──────────────┬──────────────┬──────────────┐
+                                  │  mongodb-0   │  mongodb-1   │  mongodb-2   │
+                                  │  PRIMARY     │  SECONDARY   │  SECONDARY   │
+                                  │  PVC         │  PVC         │  PVC         │
+                                  └──────────────┴──────────────┴──────────────┘
                                                                         │
-                                                             PersistentVolume for data
+                                          backup CronJob (mongodump) ──► backup PVC
 ```
 
 A few decisions worth explaining:
@@ -33,6 +41,8 @@ A few decisions worth explaining:
 - **The browser only talks to the frontend.** Next.js rewrites `/api/*` to the backend (`API_INTERNAL_URL`, default `http://api-service:8086`), so the API doesn't need to be exposed publicly and there's no CORS trouble.
 - **The API has proper health endpoints.** `/healthz` only checks that the process is alive. `/readyz` returns 503 until MongoDB is connected. That way Kubernetes won't send traffic to a pod that can't reach the database, but it also won't restart the pod just because Mongo is slow.
 - **The API waits for Mongo.** An init container pings MongoDB before the API starts, which removes the crash-loop you'd otherwise see on a fresh deploy.
+- **MongoDB runs as a 3-member replica set.** One primary and two secondaries, so losing a pod means a failover instead of an outage. See [MongoDB replica set](#mongodb-replica-set).
+- **Backups run on a schedule and restores are one command.** See [Backups and restore](#backups-and-restore).
 - **mongo-express** is included so I can poke at the data while learning. Don't expose it on anything public.
 
 ## Repo layout
@@ -103,7 +113,26 @@ The chart currently points at `imbhaskar/notes-client` and `imbhaskar/notes-serv
 
 ## Deploying to Kubernetes
 
-I've been testing this on a local cluster (minikube or kind), but it should work on any cluster that has a default StorageClass.
+I've been testing this on a local kind cluster (`kubernetes/kind-config.yaml`: one control plane and two workers).
+
+**Storage prerequisite:** the chart's volumes use the `nfs-csi` StorageClass, which needs the
+[NFS CSI driver](https://github.com/kubernetes-csi/csi-driver-nfs) and an NFS share.
+`scripts/rebuild.sh` installs the driver and the StorageClass for you. You only need an NFS server
+on the host that exports the share to the kind Docker network:
+
+```bash
+sudo mkdir -p /srv/nfs/kubedata
+echo '/srv/nfs/kubedata 172.16.0.0/12(rw,sync,no_subtree_check,no_root_squash)' | sudo tee -a /etc/exports
+sudo exportfs -ra
+```
+
+`server:` in `kubernetes/storage/storage-class.yml` must be the kind network's gateway
+(`docker network inspect kind`). On another cluster, apply the driver and that file yourself, or use
+a different StorageClass by changing `mongodb.persistence.storageClass` and
+`cronJob.persistence.storageClass` in `values.yaml`.
+
+The StorageClass uses `reclaimPolicy: Retain`, so deleting a PVC (or `helm uninstall`) keeps the data
+on the share. Delete the leftover PV yourself once you're sure you don't need it.
 
 ### Helm + Infisical
 
@@ -111,7 +140,7 @@ The chart creates no Secrets of its own. All app secrets come from Infisical, an
 references the synced Secrets (`api-secrets`, `mongo-secrets`, `mongo-init-secrets`) by name.
 
 MongoDB storage comes from the StatefulSet's `volumeClaimTemplates` (`mongodb.persistence` in
-`values.yaml`, default StorageClass `nfs-csi` from `kubernetes/storage/storage-class.yml`).
+`values.yaml`), so each replica set member gets its own PVC.
 
 ### Secrets from Infisical
 
@@ -121,6 +150,26 @@ syncs them into `api-secrets`, `mongo-secrets` and `mongo-init-secrets` every 60
 It authenticates with a Universal Auth machine identity (Viewer on the project is enough).
 
 Store plain values in Infisical, not the base64 strings from a Kubernetes manifest.
+
+Keys the chart expects:
+
+| Key | Used by | Notes |
+| --- | ------- | ----- |
+| `MONGODB_URI` | API | Replica set URI, see below |
+| `SECRET` | API | JWT signing key |
+| `PORT` | API | `8086` |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | API | File uploads |
+| `ME_CONFIG_MONGODB_ADMINUSERNAME`, `ME_CONFIG_MONGODB_ADMINPASSWORD` | MongoDB, jobs, mongo-express | MongoDB root user |
+| `ME_CONFIG_MONGODB_URL` | mongo-express | Same form as `MONGODB_URI` |
+| `ME_CONFIG_BASICAUTH_USERNAME`, `ME_CONFIG_BASICAUTH_PASSWORD` | mongo-express | Login for the UI |
+| `MONGO_REPLICA_KEY` | MongoDB | Keyfile for member auth: `openssl rand -base64 756 \| tr -d '\n'` |
+
+`MONGODB_URI` must list every member so the driver can find the primary and follow failovers
+(release `notes-chart` in namespace `notes`):
+
+```text
+mongodb://USER:PASS@notes-chart-mongodb-0.mongo-headless.notes.svc.cluster.local:27017,notes-chart-mongodb-1.mongo-headless.notes.svc.cluster.local:27017,notes-chart-mongodb-2.mongo-headless.notes.svc.cluster.local:27017/notes?authSource=admin&replicaSet=rs0
+```
 
 On kind, `scripts/rebuild.sh` does everything: cluster, ingress-nginx, the operator, the
 credentials Secret and the Helm release:
@@ -141,34 +190,101 @@ helm upgrade --install notes-chart kubernetes/notes-chart -n notes
 Pods read secrets at startup, so after changing a value in Infisical restart them:
 `kubectl rollout restart -n notes deploy,statefulset`.
 
-### Reaching the app
+### MongoDB replica set
 
-Both the frontend and the API are exposed as NodePorts:
+MongoDB runs as replica set `rs0` with 3 members (`mongodb.replicas`). Member 0 has priority 2, so it
+is the primary whenever it's healthy, and the other two are secondaries.
 
-| Service | Port   |
-| ------- | ------ |
-| Web     | 30080  |
-| API     | 30086  |
+How it fits together:
 
-On minikube the easiest way in is:
+- **`mongo-headless`** (headless Service) gives each member a stable DNS name,
+  `notes-chart-mongodb-N.mongo-headless.notes.svc.cluster.local`. `mongo-service` (ClusterIP) is
+  still there for the API's wait-for-mongo init container and mongo-express.
+- **Keyfile auth.** Members authenticate to each other with `MONGO_REPLICA_KEY`. An init container
+  copies it into an `emptyDir` with mode `0400`, because mongod refuses a keyfile that others can read.
+- **`mongodb-rs-init` Job** (Helm post-install/post-upgrade hook) waits for every member, runs
+  `rs.initiate()` the first time, adds any missing members after a scale-up, and finishes once a
+  primary is elected. It's safe to run again.
+- **PodDisruptionBudget** allows only one member down at a time during node drains.
+- **Resources:** each member requests 250m CPU / 1Gi and is limited to 1 CPU / 1Gi, with the
+  WiredTiger cache capped at 0.25 GB (`mongodb.wiredTigerCacheSizeGB`). Raise both together.
+
+Check the replica set:
 
 ```bash
-minikube service web-service -n notes
+kubectl -n notes logs job/notes-chart-mongodb-rs-init     # right after an install/upgrade
+kubectl -n notes exec notes-chart-mongodb-0 -c mongodb -- sh -c \
+  'mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" \
+   --authenticationDatabase admin --eval "rs.status().members.forEach(m => print(m.name, m.stateStr))"'
 ```
+
+To test failover, delete the primary with `kubectl -n notes delete pod notes-chart-mongodb-0`. A
+secondary takes over, and pod 0 becomes primary again once it's back.
+
+### Backups and restore
+
+**Backups.** The `notes-chart-backup` CronJob runs `mongodump` every 5 minutes (`cronJob.schedule`)
+and writes `backup-<timestamp>.gz` to the `notes-chart-backup-pvc` volume. It reads from a secondary
+so the primary isn't loaded, includes `--oplog` for a consistent snapshot, and deletes archives older
+than `cronJob.retentionMinutes` (default 1440, one day).
+
+Take a backup right now:
+
+```bash
+kubectl -n notes create job backup-$(date +%s) --from=cronjob/notes-chart-backup
+```
+
+**Restore.** `notes-chart-restore` is a suspended CronJob that never runs on its own. You trigger it
+by hand. Before it restores anything it dumps the current data to `pre-restore-<timestamp>.gz`, so a
+bad restore can be undone.
+
+```bash
+# Restore the newest backup (only the "notes" database)
+kubectl -n notes create job restore-$(date +%s) --from=cronjob/notes-chart-restore
+
+# Restore a specific archive, or everything including users
+kubectl -n notes create job restore-$(date +%s) --from=cronjob/notes-chart-restore \
+    --dry-run=client -o yaml \
+  | kubectl set env --local -f - RESTORE_ARCHIVE=backup-20261130-073001.gz RESTORE_MODE=full -o yaml \
+  | kubectl -n notes apply -f -
+```
+
+| `RESTORE_MODE` | What it restores |
+| -------------- | ---------------- |
+| `db` (default) | Only `restore.database` (`notes`). Admin users are left alone. |
+| `full` | Every database in the archive, including users, with `--oplogReplay`. |
+
+There are two modes because `mongorestore` can't combine `--oplogReplay` with `--nsInclude`. The
+retention cleanup never deletes `pre-restore-*` files, so remove old ones by hand.
+
+### Reaching the app
+
+The app is served through ingress-nginx at **http://notes.local**. Point that name at your machine
+once:
+
+```bash
+echo '127.0.0.1 notes.local' | sudo tee -a /etc/hosts
+```
+
+On kind, `kubernetes/kind-config.yaml` maps ports 80 and 443 to the host. Next.js proxies `/api/*` to
+the API, so you only need the one host.
+
+The web (30080) and API (30086) Services are also still exposed as NodePorts, which is handy for
+debugging the API directly.
 
 To check that everything came up:
 
 ```bash
-kubectl get pods,svc,pvc -n notes
+kubectl get pods,svc,ingress,pvc -n notes
 ```
 
 ## Things I still want to do
 
-- Put an Ingress in front instead of NodePorts
-- Add a CI pipeline that builds, tags and pushes images on every commit
-- Run MongoDB as a proper replica set
-- Add HPA for the API and web deployments
-- Set up some basic monitoring (Prometheus + Grafana)
+- [x] Put an Ingress in front instead of NodePorts
+- [x] Add a CI pipeline that builds, tags and pushes images on every commit
+- [x] Run MongoDB as a proper replica set
+- [ ] Add HPA for the API and web deployments
+- [ ] Set up some basic monitoring (Prometheus + Grafana)
 
 ## Credits
 
