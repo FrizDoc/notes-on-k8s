@@ -18,7 +18,6 @@ spec:
         app: mongodb
       {{- include "notes-chart.selectorLabels" . | nindent 8 }}
     spec:
-      # Ensures the mounted NFS folder is writable by the mongodb user (UID 999)
       securityContext:
         fsGroup: 999
       containers:
@@ -80,7 +79,6 @@ spec:
       tolerations: {{- toYaml .Values.mongodb.tolerations | nindent 8 }}
       topologySpreadConstraints: {{- toYaml .Values.mongodb.topologySpreadConstraints
         | nindent 8 }}
-      # Removed the static `volumes:` block here
   updateStrategy: {}
   volumeClaimTemplates:
   - metadata:

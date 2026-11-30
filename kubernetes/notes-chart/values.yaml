@@ -129,4 +129,15 @@ infisical:
         ]
     mongo-init-secrets:
       path: /
-      keys: [ME_CONFIG_MONGODB_ADMINUSERNAME, ME_CONFIG_MONGODB_ADMINPASSWORD]
+      keys: [ME_CONFIG_MONGODB_ADMINUSERNAME, ME_CONFIG_MONGODB_ADMINPASSWORD, MONGODB_URI]
+cronJob:
+  enabled: true
+  schedule: "*/5 * * * *"
+  image:
+    repository: mongo
+    tag: "8"
+    pullPolicy: IfNotPresent
+  persistence:
+    storageClass: nfs-csi
+    accessMode: ReadWriteOnce
+    size: 2Gi

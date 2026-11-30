@@ -1,0 +1,57 @@
+{{- if .Values.cronJob.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "notes-chart.fullname" . }}-backup-pvc
+  labels:
+    {{- include "notes-chart.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.cronJob.persistence.accessMode }}
+  storageClassName: {{ .Values.cronJob.persistence.storageClass }}
+  resources:
+    requests:
+      storage: {{ .Values.cronJob.persistence.size }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "notes-chart.fullname" . }}-backup
+  labels:
+    {{- include "notes-chart.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.cronJob.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: mongodb-backup
+              image: {{ .Values.cronJob.image.repository }}:{{ .Values.cronJob.image.tag }}
+              imagePullPolicy: {{ .Values.cronJob.image.pullPolicy }}
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  mongodump \
+                    --uri="$MONGODB_URI" \
+                    --archive="/backup/backup-$(date +%Y%m%d-%H%M%S).gz" \
+                    --gzip
+              env:
+                - name: MONGODB_URI
+                  valueFrom:
+                    secretKeyRef:
+                      name: mongo-init-secrets
+                      key: MONGODB_URI
+              volumeMounts:
+                - name: backup-storage
+                  mountPath: /backup
+          volumes:
+            - name: backup-storage
+              persistentVolumeClaim:
+                claimName: {{ include "notes-chart.fullname" . }}-backup-pvc
+          restartPolicy: OnFailure
+{{- end }}
