@@ -14,6 +14,11 @@ The app is based on the open-source [Notes App](https://github.com/Aryan3522/Not
 
 ## How it's put together
 
+![Architecture diagram of notes-on-k8s: browser to ingress-nginx to the Next.js web and Express API, backed by a 3-member MongoDB replica set, with backup and restore jobs, Infisical-synced secrets and NFS storage](docs/architecture.png)
+
+<details>
+<summary>Text version</summary>
+
 ```
  browser
     │  http://notes.local
@@ -36,6 +41,8 @@ The app is based on the open-source [Notes App](https://github.com/Aryan3522/Not
                                           backup CronJob (mongodump) ──► backup PVC
 ```
 
+</details>
+
 A few decisions worth explaining:
 
 - **The browser only talks to the frontend.** Next.js rewrites `/api/*` to the backend (`API_INTERNAL_URL`, default `http://api-service:8086`), so the API doesn't need to be exposed publicly and there's no CORS trouble.
@@ -52,6 +59,8 @@ client/        Next.js frontend (+ Dockerfile)
 server/        Express API (+ Dockerfile)
 kubernetes/    Namespace, kind config, StorageClass
 kubernetes/notes-chart/   Helm chart for the whole app
+scripts/       rebuild.sh: one-command kind setup
+docs/          Architecture diagram
 ```
 
 ## Running it locally (no Kubernetes)
