@@ -1,13 +1,24 @@
+# NFS-backed StorageClass used by the MongoDB StatefulSet and the backup PVC.
+#
+# reclaimPolicy: Retain - deleting a PVC (e.g. `helm uninstall`) keeps the PV and the data on the
+#   NFS share; clean up manually with `kubectl delete pv <name>` once you're sure.
+# volumeBindingMode: WaitForFirstConsumer - the PV is provisioned only once a pod using the PVC is
+#   scheduled, so the volume follows the pod's placement instead of being bound up front.
+#
+# Both fields are immutable on an existing StorageClass. To change them, recreate it (existing PVs
+# are unaffected, but keep their own reclaim policy - patch those separately):
+#   kubectl delete storageclass nfs-csi && kubectl apply -f kubernetes/storage/storage-class.yml
+#   kubectl patch pv <name> -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
   name: nfs-csi
 provisioner: nfs.csi.k8s.io
 parameters:
-  server: 172.18.0.1       
-  share: /srv/nfs/kubedata              
-reclaimPolicy: Delete   
-volumeBindingMode: Immediate
+  server: 172.18.0.1
+  share: /srv/nfs/kubedata
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
 allowVolumeExpansion: true
 mountOptions:
   - nfsvers=4.1

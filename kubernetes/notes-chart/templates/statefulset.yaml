@@ -31,6 +31,13 @@ spec:
         - /bin/sh
         - -c
         - cp /keyfile-secret/key /keyfile/key && chmod 400 /keyfile/key && chown 999:999 /keyfile/key
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
         volumeMounts:
         - mountPath: /keyfile-secret
           name: keyfile-secret
@@ -44,6 +51,12 @@ spec:
         - --bind_ip_all
         - --keyFile
         - /keyfile/key
+        {{- with .Values.mongodb.wiredTigerCacheSizeGB }}
+        # Keep WiredTiger's cache well inside the container memory limit (it also needs memory
+        # for connections, index builds and the filesystem cache).
+        - --wiredTigerCacheSizeGB
+        - {{ . | quote }}
+        {{- end }}
         env:
         - name: MONGO_INITDB_ROOT_USERNAME
           valueFrom:
@@ -92,7 +105,7 @@ spec:
           initialDelaySeconds: 10
           periodSeconds: 5
           timeoutSeconds: 5
-        resources: {}
+        resources: {{- toYaml .Values.mongodb.resources | nindent 10 }}
         volumeMounts:
         - mountPath: /data/db
           name: notes-storage

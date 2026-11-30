@@ -54,6 +54,18 @@ mongodb:
       repository: mongo
       tag: "8"
   nodeSelector: {}
+  # Per-member resources. Memory request == limit so the scheduler reserves what mongod can use
+  # and the pod gets Burstable QoS with a predictable OOM ceiling.
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  # WiredTiger cache size in GB. Rule of thumb: ~50% of (memory limit - 1GB), min 0.25.
+  # Raise it together with resources.limits.memory (e.g. 2Gi limit -> 0.5, 4Gi -> 1.5).
+  wiredTigerCacheSizeGB: 0.25
   # Replica set: member 0 is the preferred primary (priority 2), the rest are secondaries.
   replicas: 3
   replicaSet:
@@ -162,3 +174,11 @@ cronJob:
     storageClass: nfs-csi
     accessMode: ReadWriteOnce
     size: 2Gi
+# On-demand restore from the backup PVC (needs cronJob.enabled for the PVC). Creates a suspended
+# CronJob you trigger with: kubectl create job restore-$(date +%s) --from=cronjob/<fullname>-restore
+# See templates/restore-job.yaml for picking a specific archive.
+restore:
+  enabled: true
+  # db: restore only `database` (admin users untouched). full: everything + oplog replay.
+  mode: db
+  database: notes

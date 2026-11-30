@@ -1,0 +1,114 @@
+{{- if and .Values.restore.enabled .Values.cronJob.enabled }}
+{{- /*
+On-demand MongoDB restore from the backup PVC. Shipped as a *suspended* CronJob that never fires
+on its own - it is a template you trigger by hand:
+
+  # restore the newest backup
+  kubectl -n <ns> create job restore-$(date +%s) --from=cronjob/<fullname>-restore
+
+  # restore a specific archive and/or mode (override env on the generated Job)
+  kubectl -n <ns> create job restore-$(date +%s) --from=cronjob/<fullname>-restore \
+      --dry-run=client -o yaml \
+    | kubectl set env --local -f - RESTORE_ARCHIVE=backup-20261130-073001.gz RESTORE_MODE=full -o yaml \
+    | kubectl -n <ns> apply -f -
+
+  kubectl -n <ns> logs -f job/restore-<id>
+
+Modes (mongorestore can't combine --oplogReplay with --nsInclude, hence two):
+  db   (default) restore only RESTORE_DB, dropping its collections first. Admin users untouched.
+  full           restore every database in the archive incl. admin users, with --oplogReplay for
+                 a point-in-time consistent result.
+
+Before restoring, the job dumps the current data to /backup/pre-restore-<timestamp>.gz so a bad
+restore can itself be undone. Those files are not pruned by the backup CronJob's retention.
+*/ -}}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "notes-chart.fullname" . }}-restore
+  labels:
+    {{- include "notes-chart.labels" . | nindent 4 }}
+spec:
+  suspend: true
+  schedule: "0 0 31 2 *" # Feb 31st: never. Trigger manually (see above).
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0 # never retry a restore automatically
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: mongodb-restore
+              image: {{ .Values.cronJob.image.repository }}:{{ .Values.cronJob.image.tag }}
+              imagePullPolicy: {{ .Values.cronJob.image.pullPolicy }}
+              env:
+                - name: MONGO_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: mongo-init-secrets
+                      key: ME_CONFIG_MONGODB_ADMINUSERNAME
+                - name: MONGO_PASS
+                  valueFrom:
+                    secretKeyRef:
+                      name: mongo-init-secrets
+                      key: ME_CONFIG_MONGODB_ADMINPASSWORD
+                - name: RS_NAME
+                  value: {{ .Values.mongodb.replicaSet.name | quote }}
+                - name: RS_HOSTS
+                  value: {{ include "notes-chart.mongoHosts" . | quote }}
+                - name: RESTORE_ARCHIVE
+                  value: "latest"
+                - name: RESTORE_MODE
+                  value: {{ .Values.restore.mode | quote }}
+                - name: RESTORE_DB
+                  value: {{ .Values.restore.database | quote }}
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  conn() {
+                    "$@" --host="$RS_NAME/$RS_HOSTS" --username="$MONGO_USER" --password="$MONGO_PASS" \
+                      --authenticationDatabase=admin
+                  }
+
+                  if [ "$RESTORE_ARCHIVE" = "latest" ]; then
+                    ARCHIVE=$(ls -1 /backup/backup-*.gz 2>/dev/null | sort | tail -1)
+                  else
+                    ARCHIVE="/backup/$(basename "$RESTORE_ARCHIVE")"
+                  fi
+                  [ -n "$ARCHIVE" ] && [ -f "$ARCHIVE" ] || { echo "archive not found: ${ARCHIVE:-<none in /backup>}"; ls -1 /backup; exit 1; }
+
+                  case "$RESTORE_MODE" in
+                    db)   FLAGS="--nsInclude=${RESTORE_DB}.*" ;;
+                    full) FLAGS="--oplogReplay" ;;
+                    *)    echo "RESTORE_MODE must be 'db' or 'full', got '$RESTORE_MODE'"; exit 1 ;;
+                  esac
+
+                  echo "restoring $ARCHIVE (mode=$RESTORE_MODE)"
+
+                  SAFETY="/backup/pre-restore-$(date +%Y%m%d-%H%M%S).gz"
+                  echo "saving current data to $SAFETY first"
+                  conn mongodump --oplog --gzip --archive="$SAFETY"
+
+                  # Writes go to the primary (default read preference for a replica set connection).
+                  conn mongorestore --gzip --archive="$ARCHIVE" --drop $FLAGS
+                  echo "restore finished; undo with RESTORE_ARCHIVE=$(basename "$SAFETY") RESTORE_MODE=full"
+              volumeMounts:
+                - name: backup-storage
+                  mountPath: /backup
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  cpu: "1"
+                  memory: 512Mi
+          volumes:
+            - name: backup-storage
+              persistentVolumeClaim:
+                claimName: {{ include "notes-chart.fullname" . }}-backup-pvc
+{{- end }}
