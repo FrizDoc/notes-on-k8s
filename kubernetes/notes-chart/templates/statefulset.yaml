@@ -11,7 +11,8 @@ spec:
     matchLabels:
       app: mongodb
     {{- include "notes-chart.selectorLabels" . | nindent 6 }}
-  serviceName: mongo-service
+  # Headless Service: gives each member a stable DNS name for the replica set.
+  serviceName: mongo-headless
   template:
     metadata:
       labels:
@@ -20,8 +21,30 @@ spec:
     spec:
       securityContext:
         fsGroup: 999
+      initContainers:
+      # mongod rejects a keyfile readable by group/world, so copy it out of the Secret
+      # volume into an emptyDir with mode 0400 owned by the mongodb user (999).
+      - name: keyfile-perms
+        image: {{ .Values.mongodb.mongodb.image.repository }}:{{ .Values.mongodb.mongodb.image.tag
+          | default .Chart.AppVersion }}
+        command:
+        - /bin/sh
+        - -c
+        - cp /keyfile-secret/key /keyfile/key && chmod 400 /keyfile/key && chown 999:999 /keyfile/key
+        volumeMounts:
+        - mountPath: /keyfile-secret
+          name: keyfile-secret
+          readOnly: true
+        - mountPath: /keyfile
+          name: keyfile
       containers:
-      - env:
+      - args:
+        - --replSet
+        - {{ .Values.mongodb.replicaSet.name | quote }}
+        - --bind_ip_all
+        - --keyFile
+        - /keyfile/key
+        env:
         - name: MONGO_INITDB_ROOT_USERNAME
           valueFrom:
             secretKeyRef:
@@ -73,13 +96,27 @@ spec:
         volumeMounts:
         - mountPath: /data/db
           name: notes-storage
+        - mountPath: /keyfile
+          name: keyfile
+          readOnly: true
       nodeSelector: {{- toYaml .Values.mongodb.nodeSelector | nindent 8 }}
       serviceAccountName: {{ include "notes-chart.serviceAccountName" . }}
-      terminationGracePeriodSeconds: 10
+      # Give a primary time to step down cleanly before it's killed.
+      terminationGracePeriodSeconds: 30
       tolerations: {{- toYaml .Values.mongodb.tolerations | nindent 8 }}
       topologySpreadConstraints: {{- toYaml .Values.mongodb.topologySpreadConstraints
         | nindent 8 }}
-  updateStrategy: {}
+      volumes:
+      - name: keyfile-secret
+        secret:
+          secretName: mongo-init-secrets
+          items:
+          - key: {{ .Values.mongodb.replicaSet.keySecretKey }}
+            path: key
+      - name: keyfile
+        emptyDir: {}
+  updateStrategy:
+    type: RollingUpdate
   volumeClaimTemplates:
   - metadata:
       name: notes-storage

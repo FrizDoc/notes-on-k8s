@@ -64,3 +64,15 @@ Create the name of the service account to use
 {{- end }}
 {{- end }}
 
+
+{{/*
+Comma-separated host:port list of all MongoDB replica set members, via the headless Service.
+*/}}
+{{- define "notes-chart.mongoHosts" -}}
+{{- $base := printf "%s-mongodb" (include "notes-chart.fullname" .) -}}
+{{- $hosts := list -}}
+{{- range $i := until (int .Values.mongodb.replicas) -}}
+{{- $hosts = append $hosts (printf "%s-%d.mongo-headless.%s.svc.%s:27017" $base $i $.Release.Namespace $.Values.kubernetesClusterDomain) -}}
+{{- end -}}
+{{- join "," $hosts -}}
+{{- end }}

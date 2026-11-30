@@ -1,0 +1,16 @@
+{{- if gt (int .Values.mongodb.replicas) 1 }}
+# Allow at most one MongoDB member down at a time during voluntary disruptions (node drains),
+# so the replica set always keeps a majority and a primary.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "notes-chart.fullname" . }}-mongodb
+  labels:
+  {{- include "notes-chart.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: mongodb
+      {{- include "notes-chart.selectorLabels" . | nindent 6 }}
+{{- end }}

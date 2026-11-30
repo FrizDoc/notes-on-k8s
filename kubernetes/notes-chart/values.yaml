@@ -54,9 +54,22 @@ mongodb:
       repository: mongo
       tag: "8"
   nodeSelector: {}
-  replicas: 1
+  # Replica set: member 0 is the preferred primary (priority 2), the rest are secondaries.
+  replicas: 3
+  replicaSet:
+    name: rs0
+    # Key in the mongo-init-secrets Secret holding the shared keyfile for member auth.
+    # Generate with: openssl rand -base64 756   (store it in Infisical)
+    keySecretKey: MONGO_REPLICA_KEY
   tolerations: []
-  topologySpreadConstraints: []
+  # Spread members across nodes so one node failure can't take out the majority.
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app: mongodb
   # volumeClaimTemplates: one PVC per pod (notes-storage-<release>-mongodb-N)
   persistence:
     storageClass: nfs-csi # see kubernetes/storage/storage-class.yml
@@ -129,10 +142,18 @@ infisical:
         ]
     mongo-init-secrets:
       path: /
-      keys: [ME_CONFIG_MONGODB_ADMINUSERNAME, ME_CONFIG_MONGODB_ADMINPASSWORD, MONGODB_URI]
+      keys:
+        [
+          ME_CONFIG_MONGODB_ADMINUSERNAME,
+          ME_CONFIG_MONGODB_ADMINPASSWORD,
+          MONGODB_URI,
+          MONGO_REPLICA_KEY,
+        ]
 cronJob:
   enabled: true
   schedule: "*/5 * * * *"
+  # Delete backup archives older than this (default 1 day).
+  retentionMinutes: 1440
   image:
     repository: mongo
     tag: "8"

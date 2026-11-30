@@ -32,20 +32,41 @@ spec:
             - name: mongodb-backup
               image: {{ .Values.cronJob.image.repository }}:{{ .Values.cronJob.image.tag }}
               imagePullPolicy: {{ .Values.cronJob.image.pullPolicy }}
+              # Dump from a secondary (keeps load off the primary). --oplog captures writes made
+              # during the dump, so restoring with `mongorestore --oplogReplay` gives a consistent
+              # point-in-time snapshot. Old archives are pruned so the PVC doesn't fill up.
               command:
                 - /bin/sh
                 - -c
                 - |
+                  set -e
                   mongodump \
-                    --uri="$MONGODB_URI" \
+                    --host="$RS_NAME/$RS_HOSTS" \
+                    --username="$MONGO_USER" \
+                    --password="$MONGO_PASS" \
+                    --authenticationDatabase=admin \
+                    --readPreference=secondaryPreferred \
+                    --oplog \
                     --archive="/backup/backup-$(date +%Y%m%d-%H%M%S).gz" \
                     --gzip
+                  find /backup -name 'backup-*.gz' -mmin +"$RETENTION_MINUTES" -print -delete
               env:
-                - name: MONGODB_URI
+                - name: MONGO_USER
                   valueFrom:
                     secretKeyRef:
                       name: mongo-init-secrets
-                      key: MONGODB_URI
+                      key: ME_CONFIG_MONGODB_ADMINUSERNAME
+                - name: MONGO_PASS
+                  valueFrom:
+                    secretKeyRef:
+                      name: mongo-init-secrets
+                      key: ME_CONFIG_MONGODB_ADMINPASSWORD
+                - name: RS_NAME
+                  value: {{ .Values.mongodb.replicaSet.name | quote }}
+                - name: RS_HOSTS
+                  value: {{ include "notes-chart.mongoHosts" . | quote }}
+                - name: RETENTION_MINUTES
+                  value: {{ .Values.cronJob.retentionMinutes | quote }}
               volumeMounts:
                 - name: backup-storage
                   mountPath: /backup
